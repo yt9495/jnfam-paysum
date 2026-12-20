@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<!-- © 2025–2026 Young Tai Kang. All rights reserved. Unauthorized use, copying, modification, or distribution without the written permission of Young Tai Kang is prohibited. -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JNFAM 업체별 월별 지급 요약</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<script>
+/* ===== 설정 — AP Manager와 같은 Firebase 프로젝트를 "읽기 전용"으로 사용 ===== */
+window.PS_CONFIG = {
+  firebase: {
+    apiKey: "AIzaSyA9rk_MsTf2uptvTdCkeT6VXpfsi4h0XxA",
+    authDomain: "hwq-demand.firebaseapp.com",
+    projectId: "hwq-demand",
+    storageBucket: "hwq-demand.firebasestorage.app",
+    messagingSenderId: "228979453814",
+    appId: "1:228979453814:web:7e879de14688abe3755457"
+  },
+  msTenant: "9e2f9e87-0f8e-4b71-87d4-c0b36430e0a6",
+  ownerEmails: ["ytkang@jnfam.onmicrosoft.com"]   // 이 계정만 사용 가능
+};
+</script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-firestore-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<style>
+:root{--navy:#1f3864;--navy-l:#9dc3e6;--line:#e3e6eb;--text:#1b1f24;--t2:#5b6470;--bg:#f5f6f8;--bad:#e00000;--sum:#d9e1f2}
+*{box-sizing:border-box}
+body{margin:0;font-family:Inter,'Noto Sans KR',system-ui,sans-serif;color:var(--text);background:var(--bg);font-size:14px}
+header{background:#fff;border-bottom:3px solid #e00000;padding:14px 24px;display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+header h1{font-size:20px;margin:0;font-weight:700}
+.sp{flex:1}
+.who{font-size:12px;color:var(--t2)}
+main{max-width:1100px;margin:0 auto;padding:18px 20px 40px}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:14px}
+.inp{border:1px solid var(--line);border-radius:6px;padding:7px 10px;font:inherit;background:#fff}
+.btn{border:1px solid var(--line);background:#fff;border-radius:6px;padding:7px 12px;font:inherit;cursor:pointer}
+.btn:hover{background:#f0f2f5}.btn.pri{background:var(--navy);color:#fff;border-color:var(--navy)}
+.chk{display:flex;align-items:center;gap:6px;font-size:13px;color:var(--t2)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.tabs button{border:0;background:none;padding:9px 14px;cursor:pointer;color:var(--t2);font:inherit;font-weight:500;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button.on{color:var(--navy);border-color:var(--navy);font-weight:700}
+.card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:18px;margin-bottom:16px}
+.card h2{font-size:16px;margin:0 0 4px}
+.muted{color:var(--t2)}
+.chartbox{height:300px}
+table.t{width:100%;border-collapse:collapse;font-size:13.5px}
+table.t th{background:var(--navy);color:#fff;font-weight:600;padding:7px 10px;text-align:center;white-space:nowrap}
+table.t td{padding:6px 10px;text-align:center;border-bottom:1px solid #f0f1f3}
+table.t td.num{text-align:right;font-variant-numeric:tabular-nums}
+table.t td.l{text-align:left}
+table.t tr.click{cursor:pointer}table.t tr.click:hover td{background:#f4f7fc}
+table.t tr.tot td{background:var(--sum);font-weight:700;border-top:2px solid #333;border-bottom:3px double #333}
+.red{color:var(--bad);font-weight:700}
+.scroll{overflow-x:auto}
+.note{font-size:12px;color:var(--t2);margin-top:8px;line-height:1.6}
+#gate{position:fixed;inset:0;background:var(--bg);display:flex;align-items:center;justify-content:center;z-index:9}
+.gate-card{background:#fff;border:1px solid var(--line);border-radius:12px;padding:30px 34px;text-align:center;max-width:420px}
+.err{background:#fdecec;border:1px solid #f3b4b4;color:#8a1c1c;border-radius:8px;padding:10px 12px;text-align:left;margin:10px 0}
+.mbg{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:8}
+.modal{background:#fff;border-radius:10px;width:min(900px,94vw);max-height:86vh;overflow:auto;padding:18px}
+.modal h3{margin:0 0 10px;font-size:16px;display:flex}
+.copy{font-size:11px;color:var(--t2);text-align:center;margin-top:24px}
+@media print{header .btn,.bar,.tabs,.no-print{display:none!important}body{background:#fff}.card{border:0;padding:0}}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="title">월별 지급 요약</h1>
+  <span class="sp"></span>
+  <span class="who" id="who"></span>
+  <button class="btn" id="btnOut" style="display:none">로그아웃</button>
+</header>
+<main id="app"></main>
+<div class="copy">© 2025–2026 Young Tai Kang. All rights reserved. Unauthorized use, copying, modification, or distribution without the written permission of Young Tai Kang is prohibited.</div>
+
+<script>
+const CFG = window.PS_CONFIG;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const r2 = n => Math.round((+n || 0) * 100) / 100;
+const fmt0 = n => Math.abs(n) < 0.005 ? '-' : Math.round(n).toLocaleString('en-US');
+const fmt2 = n => Math.abs(n) < 0.005 ? '-' : (+n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const pad = n => String(n).padStart(2, '0');
+const today = () => { const d = new Date(); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+
+const S = { vendors: [], payments: [], invoices: [] };
+const UI = { tab: 'vendor', vendor: '', year: new Date().getFullYear(), inclIC: true, months: 'paid' };
+let chart = null;
+
+/* ---------- auth ---------- */
+function gate(html) { let g = $('#gate'); if (!html) { if (g) g.remove(); return; } if (!g) { g = document.createElement('div'); g.id = 'gate'; document.body.appendChild(g); } g.innerHTML = `<div class="gate-card">${html}</div>`; }
+const MS = '<svg width="14" height="14" viewBox="0 0 21 21" style="vertical-align:-2px"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>';
+function loginScreen(msg) {
+  gate(`<h2 style="margin-top:0">월별 지급 요약</h2><p class="muted">AP Manager 데이터를 읽어 업체별 월 지급액을 보여줍니다 (읽기 전용).</p>${msg ? `<div class="err">${msg}</div>` : ''}<button class="btn pri" id="gIn" style="padding:10px 18px">${MS} Microsoft 365로 로그인</button>`);
+  $('#gIn').onclick = async () => {
+    const p = new firebase.auth.OAuthProvider('microsoft.com');
+    p.setCustomParameters({ tenant: CFG.msTenant, prompt: 'select_account' });
+    try { await firebase.auth().signInWithPopup(p); } catch (e) { if (!/popup-closed|cancelled/.test(e.code || '')) loginScreen(esc(e.message)); }
+  };
+}
+firebase.initializeApp(CFG.firebase);
+gate('<p>불러오는 중…</p>');
+firebase.auth().onAuthStateChanged(async u => {
+  if (!u) return loginScreen();
+  const email = (u.email || (u.providerData[0] || {}).email || '').toLowerCase();
+  if (!CFG.ownerEmails.map(x => x.toLowerCase()).includes(email)) { await firebase.auth().signOut(); return loginScreen(`이 프로그램은 지정된 계정만 사용할 수 있습니다.<br><span class="muted">${esc(email)}</span>`); }
+  $('#who').textContent = '👤 ' + email; $('#btnOut').style.display = '';
+  gate('<p>AP 데이터 불러오는 중…</p>');
+  try {
+    const db = firebase.firestore();
+    const [v, p, i] = await Promise.all(['vendors', 'payments', 'invoices'].map(c => db.collection(c).get()));
+    S.vendors = v.docs.map(d => ({ id: d.id, ...d.data() }));
+    S.payments = p.docs.map(d => ({ id: d.id, ...d.data() }));
+    S.invoices = i.docs.map(d => ({ id: d.id, ...d.data() }));
+  } catch (e) { return loginScreen('데이터를 읽지 못했습니다: ' + esc(e.message)); }
+  const jnf = S.vendors.find(x => /^jnf\b/i.test(x.name || ''));
+  UI.vendor = jnf ? jnf.id : '';
+  const yrs = years(); if (!yrs.includes(UI.year) && yrs.length) UI.year = yrs[yrs.length - 1];
+  gate(); render();
+});
+$('#btnOut').onclick = () => firebase.auth().signOut().then(() => location.reload());
+
+/* ---------- data ---------- */
+const vById = id => S.vendors.find(v => v.id === id);
+const vName = id => (vById(id) || {}).name || '(삭제된 업체)';
+const isIC = id => (vById(id) || {}).group === 'intercompany';
+const invById = id => S.invoices.find(i => i.id === id);
+function years() { const s = new Set(S.payments.map(p => +(p.date || '').slice(0, 4)).filter(Boolean)); return [...s].sort(); }
+function paysIn(year, vendorId) {
+  return S.payments.filter(p => (p.date || '').startsWith(String(year)) && (vendorId ? p.vendorId === vendorId : (UI.inclIC || !isIC(p.vendorId))));
+}
+/* 지급액 = 금액 − 수수료(인보이스에 대한 실제 지급분), 총 지급액 = 금액 */
+function monthRows(list) {
+  const m = new Map();
+  for (const p of list) {
+    const k = p.date.slice(0, 7);
+    if (!m.has(k)) m.set(k, { ym: k, n: 0, net: 0, fee: 0, alloc: 0, total: 0, list: [] });
+    const r = m.get(k); const amt = +p.amount || 0, fee = +p.fee || 0;
+    const al = (p.allocations || []).reduce((s, a) => s + (+a.amount || 0), 0);
+    r.n++; r.net += amt - fee; r.fee += fee; r.alloc += al; r.total += amt; r.list.push(p);
+  }
+  return [...m.values()].sort((a, b) => a.ym.localeCompare(b.ym)).map(r => ({ ...r, net: r2(r.net), fee: r2(r.fee), alloc: r2(r.alloc), total: r2(r.total) }));
+}
+function allMonths(year, rows) {
+  // 첫 지급월 ~ 마지막 지급월 사이 빈 달도 0으로 표시
+  if (!rows.length) return rows;
+  const first = +rows[0].ym.slice(5), last = +rows[rows.length - 1].ym.slice(5);
+  const map = new Map(rows.map(r => [r.ym, r])); const out = [];
+  for (let m = first; m <= last; m++) { const k = `${year}-${pad(m)}`; out.push(map.get(k) || { ym: k, n: 0, net: 0, fee: 0, alloc: 0, total: 0, list: [] }); }
+  return out;
+}
+
+/* ---------- views ---------- */
+function vendorOpts() {
+  const used = new Set(S.payments.filter(p => (p.date || '').startsWith(String(UI.year))).map(p => p.vendorId));
+  return S.vendors.filter(v => used.has(v.id) || v.id === UI.vendor).sort((a, b) => (a.name || '').localeCompare(b.name || ''))
+    .map(v => `<option value="${v.id}" ${v.id === UI.vendor ? 'selected' : ''}>${esc(v.name)}</option>`).join('');
+}
+function render() {
+  if (chart) { chart.destroy(); chart = null; }
+  const yrs = years();
+  const tabs = `<div class="tabs no-print"><button data-tab="vendor" class="${UI.tab === 'vendor' ? 'on' : ''}">업체별 월별 요약</button><button data-tab="matrix" class="${UI.tab === 'matrix' ? 'on' : ''}">전체 업체 × 월</button><button data-tab="plan" class="${UI.tab === 'plan' ? 'on' : ''}">잔액 · 상환 계획</button></div>`;
+  const bar = `<div class="bar">
+    ${UI.tab !== 'matrix' ? `<label class="chk">업체 <select class="inp" id="fV"><option value="">전체 업체 (합계)</option>${vendorOpts()}</select></label>` : ''}
+    ${UI.tab === 'plan' ? '' : `<label class="chk">연도 <select class="inp" id="fY">${(yrs.length ? yrs : [UI.year]).map(y => `<option ${y === UI.year ? 'selected' : ''}>${y}</option>`).join('')}</select></label>`}
+    ${UI.tab === 'matrix' || !UI.vendor ? `<label class="chk"><input type="checkbox" id="fIC" ${UI.inclIC ? 'checked' : ''}> 관계사(JNF) 포함</label>` : ''}
+    <span class="sp"></span>
+    ${UI.tab === 'plan' ? '' : '<button class="btn" id="bX">⤓ 엑셀</button>'}<button class="btn" onclick="window.print()">🖨 인쇄/PDF</button>
+  </div>`;
+  $('#app').innerHTML = tabs + bar + (UI.tab === 'vendor' ? vendorView() : UI.tab === 'plan' ? planView() : matrixView());
+  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { UI.tab = b.dataset.tab; render(); });
+  const fV = $('#fV'); if (fV) fV.onchange = e => { UI.vendor = e.target.value; render(); };
+  const fY = $('#fY'); if (fY) fY.onchange = e => { UI.year = +e.target.value; render(); };
+  const fIC = $('#fIC'); if (fIC) fIC.onchange = e => { UI.inclIC = e.target.checked; render(); };
+  const bX = $('#bX'); if (bX) bX.onclick = UI.tab === 'vendor' ? exportVendor : exportMatrix;
+  document.querySelectorAll('tr[data-ym]').forEach(tr => tr.onclick = () => detail(tr.dataset.ym, tr.dataset.v || UI.vendor));
+  if (UI.tab === 'vendor') drawChart();
+  if (UI.tab === 'plan') bindPlan();
+}
+function vendorLabel() { return UI.vendor ? vName(UI.vendor) : ('전체 업체' + (UI.inclIC ? '' : ' (관계사 제외)')); }
+function vendorView() {
+  const rows = allMonths(UI.year, monthRows(paysIn(UI.year, UI.vendor)));
+  $('#title').textContent = `월별 지급 요약 — ${vendorLabel()} (지급일 기준)`;
+  if (!rows.length) return `<div class="card"><p class="muted">${UI.year}년 ${esc(vendorLabel())} 지급 내역이 없습니다.</p></div>`;
+  const T = k => r2(rows.reduce((s, r) => s + r[k], 0));
+  const body = rows.map(r => { const mis = Math.abs(r.alloc - r.net) > 1; return `<tr class="click" data-ym="${r.ym}"><td>${r.ym}</td><td>${r.n || '-'}</td><td class="num">${fmt0(r.net)}</td><td class="num">${fmt0(r.fee)}</td><td class="num ${mis ? 'red' : ''}" ${mis ? `title="지급액과 ${fmt2(r2(r.alloc - r.net))} 차이 — 미배분 또는 과다 배분"` : ''}>${fmt0(r.alloc)}</td><td class="num">${fmt0(r.total)}</td></tr>`; }).join('');
+  const bal = balanceOf(UI.vendor, today());
+  return `<div class="card" style="display:flex;gap:28px;align-items:center;flex-wrap:wrap"><div><div class="muted">현재 미지급 잔액 (${today()} 기준)</div><div style="font-size:24px;font-weight:700">$${fmt2(bal.balance)}</div></div><div class="muted">누적 청구 $${fmt0(bal.invoiced)} − 누적 지급 $${fmt0(bal.paid)}</div><span class="sp"></span><button class="btn pri no-print" data-tab-go="plan">상환 계획 보기 →</button></div>
+  <div class="card"><h2>월별 지급액 (지급일 기준), USD</h2><div class="chartbox"><canvas id="ch"></canvas></div></div>
+  <div class="card"><h2>월별 지급 요약 — ${esc(vendorLabel())} (지급일 기준)</h2><p class="muted" style="margin:2px 0 12px">연도 <b style="color:#0000cc">${UI.year}</b> · 행을 누르면 해당 월 지급 건별 내역</p>
+  <div class="scroll"><table class="t"><thead><tr><th>월</th><th>지급 건수</th><th>지급액</th><th>수수료/추가금</th><th>배분액</th><th>총 지급액</th></tr></thead><tbody>${body}
+  <tr class="tot"><td>합계</td><td>${T('n')}</td><td class="num">${fmt2(T('net'))}</td><td class="num">${fmt2(T('fee'))}</td><td class="num">${fmt2(T('alloc'))}</td><td class="num">${fmt2(T('total'))}</td></tr></tbody></table></div>
+  <div class="note">지급액 = 지급 금액 − 수수료/추가금 · 총 지급액 = 실제 출금액(지급액 + 수수료) · 배분액 = 인보이스에 배분된 금액<br>배분액이 <span class="red">빨간색</span>이면 지급액과 $1 넘게 차이 나는 달입니다 (미배분 지급·선급 등). AP Manager의 지급 데이터를 그대로 읽으며 이 프로그램은 데이터를 수정하지 않습니다.</div></div>`;
+}
+function drawChart() {
+  const el = $('#ch'); if (!el || !window.Chart) return;
+  const rows = allMonths(UI.year, monthRows(paysIn(UI.year, UI.vendor)));
+  const cur = today().slice(0, 7);
+  chart = new Chart(el, {
+    type: 'bar',
+    data: { labels: rows.map(r => r.ym), datasets: [{ data: rows.map(r => r.total), backgroundColor: rows.map(r => r.ym === cur ? '#9dc3e6' : '#1f3864'), maxBarThickness: 46 }] },
+    options: {
+      maintainAspectRatio: false, layout: { padding: { top: 24 } },
+      plugins: { legend: { display: false }, tooltip: { callbacks: { label: x => '$' + fmt2(x.raw) } } },
+      scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { callback: v => v.toLocaleString('en-US') } } },
+      animation: { onComplete: function () { const c = this.ctx; c.save(); c.font = '12px Inter, sans-serif'; c.fillStyle = '#333'; c.textAlign = 'center'; this.getDatasetMeta(0).data.forEach((b, k) => { if (rows[k].total) c.fillText(fmt2(rows[k].total), b.x, b.y - 6); }); c.restore(); } }
+    }
+  });
+}
+function matrixData() {
+  const list = paysIn(UI.year, '');
+  const ms = [...new Set(list.map(p => p.date.slice(0, 7)))].sort();
+  const byV = new Map();
+  for (const p of list) { if (!byV.has(p.vendorId)) byV.set(p.vendorId, {}); const o = byV.get(p.vendorId); const k = p.date.slice(0, 7); o[k] = r2((o[k] || 0) + (+p.amount || 0)); }
+  const rows = [...byV.entries()].map(([id, o]) => ({ id, name: vName(id), o, tot: r2(Object.values(o).reduce((s, x) => s + x, 0)) })).sort((a, b) => b.tot - a.tot);
+  return { ms, rows };
+}
+function matrixView() {
+  $('#title').textContent = `업체별 월 지급액 — ${UI.year} (지급일 기준, 총 지급액)`;
+  const { ms, rows } = matrixData();
+  if (!rows.length) return `<div class="card"><p class="muted">${UI.year}년 지급 내역이 없습니다.</p></div>`;
+  const colT = m => r2(rows.reduce((s, r) => s + (r.o[m] || 0), 0));
+  return `<div class="card"><h2>업체 × 월 총 지급액 (USD)</h2><p class="muted" style="margin:2px 0 12px">금액을 누르면 건별 내역 · 업체명을 누르면 그 업체의 월별 요약</p><div class="scroll"><table class="t"><thead><tr><th>업체</th>${ms.map(m => `<th>${m}</th>`).join('')}<th>합계</th></tr></thead><tbody>
+  ${rows.map(r => `<tr><td class="l"><a href="#" data-gov="${r.id}">${esc(r.name)}</a></td>${ms.map(m => r.o[m] ? `<td class="num" style="cursor:pointer" data-cell="${m}|${r.id}">${fmt0(r.o[m])}</td>` : '<td class="num muted">-</td>').join('')}<td class="num"><b>${fmt0(r.tot)}</b></td></tr>`).join('')}
+  <tr class="tot"><td>합계</td>${ms.map(m => `<td class="num">${fmt0(colT(m))}</td>`).join('')}<td class="num">${fmt0(rows.reduce((s, r) => s + r.tot, 0))}</td></tr></tbody></table></div></div>`;
+}
+document.addEventListener('click', e => {
+  const tg = e.target.closest('[data-tab-go]'); if (tg) { UI.tab = tg.dataset.tabGo; render(); return; }
+  const g = e.target.closest('[data-gov]'); if (g) { e.preventDefault(); UI.vendor = g.dataset.gov; UI.tab = 'vendor'; render(); return; }
+  const c = e.target.closest('[data-cell]'); if (c) { const [m, v] = c.dataset.cell.split('|'); detail(m, v); }
+});
+function detail(ym, vendorId) {
+  const list = S.payments.filter(p => (p.date || '').startsWith(ym) && (vendorId ? p.vendorId === vendorId : (UI.inclIC || !isIC(p.vendorId)))).sort((a, b) => a.date.localeCompare(b.date));
+  const bg = document.createElement('div'); bg.className = 'mbg';
+  bg.innerHTML = `<div class="modal"><h3>${ym} — ${esc(vendorId ? vName(vendorId) : vendorLabel())} 지급 내역<span class="sp"></span><button class="btn" id="mx">닫기</button></h3><div class="scroll"><table class="t"><thead><tr><th>지급일</th>${vendorId ? '' : '<th>업체</th>'}<th>방법</th><th>참조/메모</th><th>배분 인보이스</th><th>금액</th><th>수수료</th><th>배분액</th></tr></thead><tbody>
+  ${list.map(p => { const invs = (p.allocations || []).map(a => invById(a.invoiceId)).filter(Boolean); const al = r2((p.allocations || []).reduce((s, a) => s + (+a.amount || 0), 0)); return `<tr><td>${p.date}</td>${vendorId ? '' : `<td class="l">${esc(vName(p.vendorId))}</td>`}<td>${esc(p.method || '-')}</td><td class="l muted">${esc([p.ref, p.memo].filter(Boolean).join(' · '))}</td><td class="l">${esc(invs.map(i => i.invoiceNo).join(', ')) || '<span class="muted">미배분</span>'}</td><td class="num">${fmt2(+p.amount || 0)}</td><td class="num">${fmt2(+p.fee || 0)}</td><td class="num">${fmt2(al)}</td></tr>`; }).join('')}
+  </tbody></table></div></div>`;
+  bg.onclick = e => { if (e.target === bg || e.target.id === 'mx') bg.remove(); };
+  document.body.appendChild(bg);
+}
+
+/* ---------- 잔액 · 상환 계획 ----------
+   잔액 = 기준일까지 청구액 합계 − 기준일까지 (지급 금액 − 수수료) 합계  (AP Manager 잔액 계산과 동일) */
+const vOK = (pVid, vendorId) => vendorId ? pVid === vendorId : (UI.inclIC || !isIC(pVid));
+function balanceOf(vendorId, asOf) {
+  const invoiced = r2(S.invoices.filter(i => vOK(i.vendorId, vendorId) && (!i.invoiceDate || i.invoiceDate <= asOf)).reduce((s, i) => s + (+i.amount || 0), 0));
+  const paid = r2(S.payments.filter(p => vOK(p.vendorId, vendorId) && (!p.date || p.date <= asOf)).reduce((s, p) => s + (+p.amount || 0) - (+p.fee || 0), 0));
+  return { invoiced, paid, balance: r2(invoiced - paid) };
+}
+function avgMonthly(vendorId, months, kind) {   // 최근 n개월(이번 달 제외) 월평균 청구/지급
+  const d = new Date(); const end = `${d.getFullYear()}-${pad(d.getMonth() + 1)}`;
+  const s0 = new Date(d.getFullYear(), d.getMonth() - months, 1); const start = `${s0.getFullYear()}-${pad(s0.getMonth() + 1)}`;
+  const src = kind === 'inv' ? S.invoices.map(i => [i.vendorId, i.invoiceDate, +i.amount || 0]) : S.payments.map(p => [p.vendorId, p.date, (+p.amount || 0) - (+p.fee || 0)]);
+  const sum = src.filter(([v, dt]) => vOK(v, vendorId) && dt && dt.slice(0, 7) >= start && dt.slice(0, 7) < end).reduce((s, x) => s + x[2], 0);
+  return r2(sum / months);
+}
+const PKEY = 'paysum.plan.';
+const loadPlan = v => { try { return JSON.parse(localStorage.getItem(PKEY + (v || 'all')) || 'null'); } catch { return null; } };
+const savePlan = (v, o) => { try { localStorage.setItem(PKEY + (v || 'all'), JSON.stringify(o)); } catch { } };
+function nextMonth() { const d = new Date(); const n = new Date(d.getFullYear(), d.getMonth() + 1, 1); return `${n.getFullYear()}-${pad(n.getMonth() + 1)}`; }
+function addM(ym, k) { const d = new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1 + k, 1); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}`; }
+function simulate(o) {
+  const asOf = today(); let bal = balanceOf(o.vendor, asOf).balance;
+  // 기준일 이후 날짜로 이미 등록된 인보이스(예정분)는 해당 월에 청구로 반영
+  const fut = new Map(); S.invoices.filter(i => vOK(i.vendorId, o.vendor) && i.invoiceDate && i.invoiceDate > asOf).forEach(i => { const k = i.invoiceDate.slice(0, 7); fut.set(k, r2((fut.get(k) || 0) + (+i.amount || 0))); });
+  const extra = new Map((o.extras || []).filter(x => x.ym && +x.amt).map(x => [x.ym, +x.amt]));
+  // 시작월 이전 달에 걸린 예정 인보이스는 시작 잔액에 포함
+  for (const [k, v] of fut) if (k < o.start) bal = r2(bal + v);
+  const rows = []; let ym = o.start;
+  for (let k = 0; k < 120; k++) {
+    if (bal <= 0.005) break;
+    const add = r2((+o.newInv || 0) + (fut.get(ym) || 0));
+    const want = r2((+o.pay || 0) + (extra.get(ym) || 0));
+    const pay = r2(Math.min(want, bal + add));
+    const close = r2(bal + add - pay);
+    rows.push({ ym, open: bal, add, pay, close });
+    bal = close; ym = addM(ym, 1);
+  }
+  return { rows, done: bal <= 0.005, end: rows.length ? rows[rows.length - 1].ym : null };
+}
+function planView() {
+  const v = UI.vendor; const name = vendorLabel();
+  $('#title').textContent = `미지급 잔액 · 상환 계획 — ${name}`;
+  const b = balanceOf(v, today());
+  const o = Object.assign({ pay: '', newInv: 0, start: nextMonth(), extras: [] }, loadPlan(v) || {}, { vendor: v });
+  UI.plan = o;
+  const avgInv = avgMonthly(v, 6, 'inv'), avgPay = avgMonthly(v, 6, 'pay');
+  return `<div class="card" style="display:flex;gap:32px;flex-wrap:wrap;align-items:flex-end">
+    <div><div class="muted">현재 미지급 잔액 (${today()} 기준)</div><div style="font-size:26px;font-weight:700">$${fmt2(b.balance)}</div><div class="muted" style="font-size:12px">누적 청구 $${fmt0(b.invoiced)} − 누적 지급 $${fmt0(b.paid)}</div></div>
+    <div><div class="muted">최근 6개월 월평균 청구</div><div style="font-size:18px;font-weight:600">$${fmt0(avgInv)}</div></div>
+    <div><div class="muted">최근 6개월 월평균 지급</div><div style="font-size:18px;font-weight:600">$${fmt0(avgPay)}</div></div></div>
+  <div class="card no-print"><h2>상환 계획 입력</h2>
+    <div class="bar" style="margin:12px 0 4px">
+      <label class="chk">매달 추가 지급액 (USD) <input class="inp" id="pPay" type="number" step="1000" value="${o.pay}" style="width:150px"></label>
+      <label class="chk">시작 월 <input class="inp" id="pStart" type="month" value="${o.start}"></label>
+      <label class="chk">매달 새로 들어올 청구 예상액 <input class="inp" id="pNew" type="number" step="1000" value="${o.newInv}" style="width:150px"></label>
+      <button class="btn" id="pUseAvg" title="최근 6개월 월평균 청구액을 넣습니다">최근 평균 청구 넣기</button>
+    </div>
+    <div class="note">새 청구가 계속 들어오면 잔액이 그만큼 다시 늘어나므로, 청구가 없다고 보면 0으로 두세요. 이미 등록된 미래 날짜 인보이스는 해당 월에 자동 반영됩니다.</div>
+    <div style="margin-top:12px"><b style="font-size:13px">특정 월 일시 지급 (선택)</b> <button class="btn" id="pAddX" style="padding:3px 9px">＋ 추가</button>
+    <div id="pX">${(o.extras || []).map((x, k) => `<div class="bar" style="margin:6px 0"><input class="inp pxm" data-k="${k}" type="month" value="${x.ym || ''}"><input class="inp pxa" data-k="${k}" type="number" step="1000" value="${x.amt || ''}" placeholder="금액" style="width:140px"><button class="btn pxd" data-k="${k}">삭제</button></div>`).join('')}</div></div>
+  </div>
+  <div id="planOut"></div>`;
+}
+function bindPlan() {
+  const o = UI.plan;
+  const upd = () => { o.pay = $('#pPay').value; o.start = $('#pStart').value || nextMonth(); o.newInv = $('#pNew').value || 0;
+    o.extras = [...document.querySelectorAll('.pxm')].map(el => ({ ym: el.value, amt: document.querySelector(`.pxa[data-k="${el.dataset.k}"]`).value }));
+    savePlan(o.vendor, { pay: o.pay, start: o.start, newInv: o.newInv, extras: o.extras }); drawPlan(); };
+  ['#pPay', '#pStart', '#pNew'].forEach(s => $(s).oninput = upd);
+  document.querySelectorAll('.pxm,.pxa').forEach(el => el.oninput = upd);
+  document.querySelectorAll('.pxd').forEach(el => el.onclick = () => { upd(); o.extras.splice(+el.dataset.k, 1); savePlan(o.vendor, o); render(); });
+  $('#pAddX').onclick = () => { upd(); o.extras.push({ ym: o.start, amt: '' }); savePlan(o.vendor, o); render(); };
+  $('#pUseAvg').onclick = () => { $('#pNew').value = Math.round(avgMonthly(o.vendor, 6, 'inv')); upd(); };
+  drawPlan();
+}
+function drawPlan() {
+  if (chart) { chart.destroy(); chart = null; }
+  const o = UI.plan; const out = $('#planOut'); const b = balanceOf(o.vendor, today());
+  if (b.balance <= 0.005 && !S.invoices.some(i => vOK(i.vendorId, o.vendor) && i.invoiceDate > today())) { out.innerHTML = `<div class="card"><p>미지급 잔액이 없습니다.</p></div>`; return; }
+  if (!(+o.pay > 0) && !(o.extras || []).some(x => +x.amt > 0)) { out.innerHTML = `<div class="card"><p class="muted">매달 추가 지급액을 입력하면 상환 완료 시점을 계산합니다.</p></div>`; return; }
+  const r = simulate(o);
+  const totPay = r2(r.rows.reduce((s, x) => s + x.pay, 0)), totAdd = r2(r.rows.reduce((s, x) => s + x.add, 0));
+  const head = r.done
+    ? `<div style="font-size:15px">매달 <b>$${fmt0(+o.pay || 0)}</b>씩 ${o.start}부터 지급하면 <b style="font-size:22px;color:#1f3864">${r.end}</b>에 잔액이 끝납니다 <span class="muted">(${r.rows.length}개월, 총 지급 $${fmt0(totPay)}${totAdd ? `, 그동안 새 청구 $${fmt0(totAdd)} 포함` : ''})</span></div>`
+    : `<div class="red" style="font-size:15px">10년(120개월) 안에 끝나지 않습니다 — ${+o.newInv >= +o.pay ? '매달 지급액이 새 청구 예상액보다 커야 잔액이 줄어듭니다.' : `120개월 후에도 $${fmt0(r.rows[r.rows.length - 1].close)}가 남습니다.`}</div>`;
+  out.innerHTML = `<div class="card">${head}<div class="chartbox" style="margin-top:14px"><canvas id="chP"></canvas></div></div>
+  <div class="card"><div class="bar"><h2 style="margin:0">월별 상환 일정</h2><span class="sp"></span><button class="btn no-print" id="pXls">⤓ 엑셀</button></div><div class="scroll"><table class="t"><thead><tr><th>월</th><th>월초 잔액</th><th>새 청구</th><th>지급</th><th>월말 잔액</th></tr></thead><tbody>
+  ${r.rows.map(x => `<tr><td>${x.ym}</td><td class="num">${fmt0(x.open)}</td><td class="num">${fmt0(x.add)}</td><td class="num">${fmt0(x.pay)}</td><td class="num"><b>${fmt0(x.close)}</b></td></tr>`).join('')}
+  <tr class="tot"><td>합계</td><td></td><td class="num">${fmt2(totAdd)}</td><td class="num">${fmt2(totPay)}</td><td class="num">${fmt2(r.rows.length ? r.rows[r.rows.length - 1].close : 0)}</td></tr></tbody></table></div></div>`;
+  chart = new Chart($('#chP'), { type: 'line', data: { labels: [today().slice(0, 7) + ' 현재', ...r.rows.map(x => x.ym)], datasets: [{ data: [r.rows[0] ? r.rows[0].open : 0, ...r.rows.map(x => x.close)], borderColor: '#1f3864', backgroundColor: 'rgba(31,56,100,.12)', fill: true, tension: .15, pointRadius: 3 }] },
+    options: { maintainAspectRatio: false, plugins: { legend: { display: false }, tooltip: { callbacks: { label: x => '잔액 $' + fmt2(x.raw) } } }, scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { callback: v => v.toLocaleString('en-US') } } } } });
+  $('#pXls').onclick = () => {
+    const aoa = [[`상환 계획 — ${vendorLabel()}`], [`기준일 ${today()} · 현재 잔액`, b.balance], ['매달 지급액', +o.pay || 0, '시작 월', o.start, '매달 새 청구 예상', +o.newInv || 0], [r.done ? `상환 완료 ${r.end} (${r.rows.length}개월)` : '120개월 내 미완료'], [],
+      ['월', '월초 잔액', '새 청구', '지급', '월말 잔액'], ...r.rows.map(x => [x.ym, x.open, x.add, x.pay, x.close])];
+    const ws = XLSX.utils.aoa_to_sheet(aoa); for (const k in ws) if (k[0] !== '!' && ws[k].t === 'n') ws[k].z = nz;
+    ws['!cols'] = [{ wch: 22 }, { wch: 16 }, { wch: 14 }, { wch: 16 }, { wch: 16 }, { wch: 14 }];
+    const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '상환 계획');
+    XLSX.writeFile(wb, `상환계획_${vendorLabel().replace(/[\\/:*?"<>|()]/g, '').replace(/\s+/g, '_')}_${today()}.xlsx`);
+  };
+}
+
+/* ---------- Excel ---------- */
+const nz = '#,##0.00;[Red]-#,##0.00;"-"';
+function exportVendor() {
+  const rows = allMonths(UI.year, monthRows(paysIn(UI.year, UI.vendor)));
+  if (!rows.length) return alert('데이터가 없습니다.');
+  const T = k => r2(rows.reduce((s, r) => s + r[k], 0));
+  const aoa = [[`월별 지급 요약 — ${vendorLabel()} (지급일 기준)`], [], ['연도', UI.year], [], ['월', '지급 건수', '지급액', '수수료/추가금', '배분액', '총 지급액'],
+    ...rows.map(r => [r.ym, r.n, r.net, r.fee, r.alloc, r.total]), ['합계', T('n'), T('net'), T('fee'), T('alloc'), T('total')]];
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  for (let r = 6; r <= aoa.length; r++) for (const c of 'CDEF') if (ws[c + r]) ws[c + r].z = nz;
+  ws['!cols'] = [{ wch: 12 }, { wch: 10 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 16 }];
+  // 건별 내역 시트
+  const det = [['지급일', '업체', '방법', '참조', '메모', '배분 인보이스', '금액', '수수료/추가금', '배분액']];
+  rows.forEach(r => r.list.slice().sort((a, b) => a.date.localeCompare(b.date)).forEach(p => det.push([p.date, vName(p.vendorId), p.method || '', p.ref || '', p.memo || '', (p.allocations || []).map(a => (invById(a.invoiceId) || {}).invoiceNo).filter(Boolean).join(', '), +p.amount || 0, +p.fee || 0, r2((p.allocations || []).reduce((s, a) => s + (+a.amount || 0), 0))])));
+  const ws2 = XLSX.utils.aoa_to_sheet(det);
+  for (let r = 2; r <= det.length; r++) for (const c of 'GHI') if (ws2[c + r]) ws2[c + r].z = nz;
+  ws2['!cols'] = [{ wch: 12 }, { wch: 26 }, { wch: 8 }, { wch: 16 }, { wch: 28 }, { wch: 30 }, { wch: 14 }, { wch: 14 }, { wch: 14 }];
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '월별 요약'); XLSX.utils.book_append_sheet(wb, ws2, '지급 건별');
+  XLSX.writeFile(wb, `월별지급요약_${vendorLabel().replace(/[\\/:*?"<>|()]/g, '').replace(/\s+/g, '_')}_${UI.year}.xlsx`);
+}
+function exportMatrix() {
+  const { ms, rows } = matrixData(); if (!rows.length) return alert('데이터가 없습니다.');
+  const aoa = [[`업체별 월 지급액 — ${UI.year} (지급일 기준, 총 지급액)`], [], ['업체', ...ms, '합계'], ...rows.map(r => [r.name, ...ms.map(m => r.o[m] || 0), r.tot]),
+    ['합계', ...ms.map(m => r2(rows.reduce((s, r) => s + (r.o[m] || 0), 0))), r2(rows.reduce((s, r) => s + r.tot, 0))]];
+  const ws = XLSX.utils.aoa_to_sheet(aoa);
+  for (const k in ws) if (k[0] !== '!' && ws[k].t === 'n') ws[k].z = nz;
+  ws['!cols'] = [{ wch: 30 }, ...ms.map(() => ({ wch: 13 })), { wch: 14 }];
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '업체x월');
+  XLSX.writeFile(wb, `업체별_월지급_${UI.year}.xlsx`);
+}
+</script>
+</body>
+</html>
