@@ -117,7 +117,8 @@ firebase.auth().onAuthStateChanged(async u => {
     S.payments = p.docs.map(d => ({ id: d.id, ...d.data() }));
     S.invoices = i.docs.map(d => ({ id: d.id, ...d.data() }));
   } catch (e) { return loginScreen('데이터를 읽지 못했습니다: ' + esc(e.message)); }
-  const jnf = S.vendors.find(x => /^jnf\b/i.test(x.name || ''));
+  // 기본 선택: JNF CO LTD (JNF AM LLC = 급여, JNF CO LTD (LOAN) = 대여금은 제외)
+  const jnf = S.vendors.find(x => /^jnf\s*co\.?\s*,?\s*ltd\.?$/i.test((x.name || '').trim())) || S.vendors.find(x => /^jnf\s*co/i.test(x.name || '') && !/loan/i.test(x.name || ''));
   UI.vendor = jnf ? jnf.id : '';
   const yrs = years(); if (!yrs.includes(UI.year) && yrs.length) UI.year = yrs[yrs.length - 1];
   gate(); render();
