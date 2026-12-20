@@ -200,14 +200,17 @@ function vendorView() {
 }
 function planDashCard() {
   const o = getPlan(UI.vendor);
-  if (!hasPlan(o)) return `<div class="card no-print"><h2>입금 계획</h2><p class="muted">아직 입금 계획이 없습니다. <a href="#" data-tab-go="plan">잔액 · 상환 계획</a> 탭에서 12개월 입금액을 넣으면 여기에도 표시됩니다.</p></div>`;
+  if (!hasPlan(o)) return `<div class="card no-print"><h2>입금 계획</h2><p class="muted">아직 입금 계획이 없습니다. <a href="#" data-tab-go="plan">잔액 · 상환 계획</a> 탭에서 월별 입금액을 넣으면 여기에도 표시됩니다.</p></div>`;
   const r = simulate(o); const P = r.plan; const T = k => r2(P.reduce((s, x) => s + x[k], 0));
   const neg = v => v < -0.004 ? `<span class="red">${fmt0(v)}</span>` : fmt0(v);
   return `<div class="card plan-dash"><h2>입금 계획 — ${esc(vendorLabel())} (${P[0].ym} ~ ${P[P.length - 1].ym})</h2>
   <p class="muted" style="margin:2px 0 10px">시작 잔액 $${fmt0(r.start)} → ${P[P.length - 1].ym} 말 $${fmt0(P[P.length - 1].close)}${r.doneAt ? ` · <b style="color:#1f3864">${r.doneAt} 잔액 완료</b>` : ''} · 신규 RM Cost: ${o.useRM ? 'RM Request' + (Object.keys(o.rmOv || {}).length ? ' + 직접 입력' : '') : '고정 금액'}</p>
   <div class="chartbox"><canvas id="chPlanV"></canvas></div>
   <div class="scroll" style="margin-top:14px"><table class="t"><thead><tr><th>월</th><th>입금액</th><th>① 신규 RM Cost</th><th>② 기존 잔액 상환액</th><th>매입 채권 잔액 (월말)</th></tr></thead><tbody>
-  ${P.map(x => `<tr><td>${x.ym}</td><td class="num">${fmt0(x.dep)}</td><td class="num">${fmt0(x.rm)}${x.src === 'ov' ? '<span style="color:#b06000;font-size:10px"> ✎</span>' : ''}</td><td class="num">${neg(x.repay)}</td><td class="num"><b>${fmt0(x.close)}</b></td></tr>`).join('')}
+  ${P.map((x, k) => { const row = `<tr><td>${x.ym}</td><td class="num">${fmt0(x.dep)}</td><td class="num">${fmt0(x.rm)}${x.src === 'ov' ? '<span style="color:#b06000;font-size:10px"> ✎</span>' : ''}</td><td class="num">${neg(x.repay)}</td><td class="num"><b>${fmt0(x.close)}</b></td></tr>`;
+    const y = x.ym.slice(0, 4); const endY = k === P.length - 1 || P[k + 1].ym.slice(0, 4) !== y;
+    if (!endY) return row; const Y = P.filter(z => z.ym.startsWith(y)); const ys = f => r2(Y.reduce((s, z) => s + z[f], 0));
+    return row + `<tr style="background:#eef2f9;font-weight:600"><td>${y} 소계</td><td class="num">${fmt0(ys('dep'))}</td><td class="num">${fmt0(ys('rm'))}</td><td class="num">${neg(ys('repay'))}</td><td class="num">${fmt0(Y[Y.length - 1].close)}</td></tr>`; }).join('')}
   <tr class="tot"><td>합계</td><td class="num">${fmt2(T('dep'))}</td><td class="num">${fmt2(T('rm'))}</td><td class="num">${fmt2(T('repay'))}</td><td class="num">${fmt2(P[P.length - 1].close)}</td></tr></tbody></table></div>
   <div class="note">입금액 = ① 신규 RM Cost + ② 기존 잔액 상환액 · ✎ = RM Cost 직접 입력한 달 · 계획은 "잔액 · 상환 계획" 탭에서 수정 (이 PC 브라우저에 저장)</div></div>`;
 }
@@ -340,14 +343,15 @@ function costSrc(o, m, ym) { const ov = (o.rmOv || {})[ym]; if (ov !== undefined
 function newCostOf(o, m, ym) { const ov = (o.rmOv || {})[ym]; return (ov !== undefined && ov !== null && ov !== '') ? num(ov) : autoCostOf(o, m, ym); }
 function getPlan(v) {
   const ya = rmYearAvg(new Date().getFullYear() + 1);
-  const o = Object.assign({ start: nextMonth(), dep: {}, rmOv: {}, fill: '', after: '', useRM: !!RM, rmLag: 0, rmAfter: '', newInv: '' }, loadPlan(v) || {}, { vendor: v });
+  const o = Object.assign({ start: nextMonth(), end: '2028-12', dep: {}, rmOv: {}, fill: '', after: '', useRM: !!RM, rmLag: 0, rmAfter: '', newInv: '' }, loadPlan(v) || {}, { vendor: v });
   if (!o.dep || typeof o.dep !== 'object') o.dep = {};
   if (!o.rmOv || typeof o.rmOv !== 'object') o.rmOv = {};
   if (o.rmAfter === '' && ya) o.rmAfter = Math.round(ya.avg);
   if (!RM) o.useRM = false;
   return o;
 }
-const savePlanO = o => savePlan(o.vendor, { start: o.start, dep: o.dep, rmOv: o.rmOv, fill: o.fill, after: o.after, useRM: o.useRM, rmLag: o.rmLag, rmAfter: o.rmAfter, newInv: o.newInv });
+function planLen(o) { const e = o.end || '2028-12'; const n = (+e.slice(0, 4) - +o.start.slice(0, 4)) * 12 + (+e.slice(5, 7) - +o.start.slice(5, 7)) + 1; return Math.max(1, Math.min(60, n || 12)); }
+const savePlanO = o => savePlan(o.vendor, { start: o.start, end: o.end, dep: o.dep, rmOv: o.rmOv, fill: o.fill, after: o.after, useRM: o.useRM, rmLag: o.rmLag, rmAfter: o.rmAfter, newInv: o.newInv });
 const hasPlan = o => Object.keys(o.dep || {}).some(k => k >= o.start && num(o.dep[k]));
 function simulate(o) {
   const asOf = today(); let bal = balanceOf(o.vendor, asOf).balance;
@@ -357,8 +361,9 @@ function simulate(o) {
   const m = newCostMap(o); const start = bal;
   const plan = [], after = [];
   let ym = o.start, doneAt = null;
-  for (let k = 0; k < 120; k++) {
-    const inPlan = k < 12;
+  const L = planLen(o);
+  for (let k = 0; k < L + 120; k++) {
+    const inPlan = k < L;
     if (!inPlan && bal <= 0.005) break;
     const rm = r2(newCostOf(o, m, ym));
     const known = r2(fut.get(ym) || 0);
@@ -405,6 +410,7 @@ function planView() {
   <div class="card no-print"><h2>상환 계획 설정</h2>
     <div class="bar" style="margin:12px 0 4px">
       <label class="chk">계획 시작 월 <input class="inp" id="pStart" type="month" value="${o.start}"></label>
+      <label class="chk">종료 월 <input class="inp" id="pEnd" type="month" value="${o.end}"></label>
       <label class="chk">신규 RM Cost
         <select class="inp" id="pSrc"><option value="rm" ${o.useRM ? 'selected' : ''} ${RM ? '' : 'disabled'}>RM Request 월별 RM Cost</option><option value="flat" ${o.useRM ? '' : 'selected'}>매달 고정 금액</option></select></label>
       <span id="srcRM" style="display:${o.useRM ? 'contents' : 'none'}">
@@ -414,10 +420,10 @@ function planView() {
     </div>
     <div class="note">① 신규 RM Cost 칸은 비워두면 RM Request(없는 달은 "이후 월" 금액)로 자동 채워지고, 숫자를 넣으면 그 금액이 우선합니다. 입금액에서 그 달 신규 RM Cost를 먼저 지급하고, 남는 금액이 기존 잔액 상환액으로 자동 계산됩니다. 입금액이 RM Cost보다 적으면 상환액이 마이너스가 되어 잔액이 늘어납니다.<br>청구 시차: RM Request 요청 월의 RM Cost가 몇 개월 뒤 인보이스로 청구되는지. AP에 이미 등록된 미래 날짜 인보이스는 기존 잔액에 더해집니다.</div>
   </div>
-  <div class="card"><div class="bar" style="margin:0 0 10px"><h2 style="margin:0">1년 입금 계획</h2><span class="sp"></span>
-    <span class="no-print" style="display:contents"><label class="chk">12개월 일괄 입력 <input class="inp money" id="pFill" value="${cfmt(o.fill)}" style="width:130px"></label><button class="btn" id="pFillGo">적용</button><button class="btn" id="pClear">입금액 지우기</button><button class="btn" id="pClearRm">RM Cost 직접 입력 지우기</button></span></div>
+  <div class="card"><div class="bar" style="margin:0 0 10px"><h2 style="margin:0">입금 계획 <span class="muted" style="font-size:13px;font-weight:400">(${o.start} ~ ${o.end}, ${planLen(o)}개월)</span></h2><span class="sp"></span>
+    <span class="no-print" style="display:contents"><label class="chk">전체 월 일괄 입력 <input class="inp money" id="pFill" value="${cfmt(o.fill)}" style="width:130px"></label><button class="btn" id="pFillGo">적용</button><button class="btn" id="pClear">입금액 지우기</button><button class="btn" id="pClearRm">RM Cost 직접 입력 지우기</button></span></div>
     <div id="planGrid"></div>
-    <div class="bar no-print" style="margin-top:12px"><label class="chk">12개월 이후 매달 입금액 (완료 시점 계산용) <input class="inp money" id="pAfter" value="${cfmt(o.after)}" style="width:140px"></label></div>
+    <div class="bar no-print" style="margin-top:12px"><label class="chk">계획 기간 이후 매달 입금액 (완료 시점 계산용) <input class="inp money" id="pAfter" value="${cfmt(o.after)}" style="width:140px"></label></div>
   </div>
   <div id="planOut"></div>`;
 }
@@ -425,14 +431,14 @@ function bindPlan() {
   const o = UI.plan; const app = $('#app'); bindComma(app);
   const save = () => savePlanO(o);
   const upd = () => {
-    o.start = $('#pStart').value || nextMonth(); o.useRM = $('#pSrc').value === 'rm';
+    o.start = $('#pStart').value || nextMonth(); o.end = $('#pEnd').value || '2028-12'; if (o.end < o.start) o.end = o.start; o.useRM = $('#pSrc').value === 'rm';
     o.rmLag = $('#pLag').value || 0; o.rmAfter = num($('#pAfterRM').value); o.newInv = num($('#pNew').value);
     o.fill = num($('#pFill').value); o.after = num($('#pAfter').value);
     $('#srcRM').style.display = o.useRM ? 'contents' : 'none'; $('#srcFlat').style.display = o.useRM ? 'none' : 'contents';
     save(); drawPlan();
   };
-  ['#pStart', '#pSrc', '#pLag', '#pAfterRM', '#pNew', '#pFill', '#pAfter'].forEach(s => { $(s).addEventListener('input', upd); $(s).addEventListener('change', upd); });
-  $('#pFillGo').onclick = () => { const v = num($('#pFill').value); for (let k = 0; k < 12; k++) o.dep[addM(o.start, k)] = v; save(); $('#planGrid').dataset.start = ''; drawPlan(); };
+  ['#pStart', '#pEnd', '#pSrc', '#pLag', '#pAfterRM', '#pNew', '#pFill', '#pAfter'].forEach(s => { $(s).addEventListener('input', upd); $(s).addEventListener('change', upd); });
+  $('#pFillGo').onclick = () => { const v = num($('#pFill').value); for (let k = 0; k < planLen(o); k++) o.dep[addM(o.start, k)] = v; save(); $('#planGrid').dataset.start = ''; drawPlan(); };
   $('#pClear').onclick = () => { o.dep = {}; save(); $('#planGrid').dataset.start = ''; drawPlan(); };
   $('#pClearRm').onclick = () => { o.rmOv = {}; save(); $('#planGrid').dataset.start = ''; drawPlan(); };
   const rf = $('#rmFile'); if (rf) rf.onchange = async e => { const f = e.target.files[0]; if (!f) return; try { await rmLoad(f); o.rmAfter = ''; o.useRM = true; save(); render(); } catch (err) { alert(err.message); } };
@@ -446,9 +452,10 @@ function drawPlan() {
   const hasKnown = P.some(x => x.known);
   // 그리드 (입력칸은 다시 그리지 않고 값만 갱신)
   const g = $('#planGrid');
-  if (!g.dataset.start || g.dataset.start !== o.start) {
-    g.dataset.start = o.start;
-    g.innerHTML = `<div class="scroll"><table class="t" id="pTbl"><thead><tr><th style="min-width:150px">구분</th>${P.map(x => `<th>${x.ym}</th>`).join('')}<th>12개월 합계</th></tr></thead><tbody>
+  const gk = o.start + '|' + o.end;
+  if (!g.dataset.start || g.dataset.start !== gk) {
+    g.dataset.start = gk;
+    g.innerHTML = `<div class="scroll"><table class="t" id="pTbl"><thead><tr><th style="min-width:150px">구분</th>${P.map(x => `<th>${x.ym}</th>`).join('')}<th>합계</th></tr></thead><tbody>
       <tr><td class="l"><b>입금액</b> <span class="muted" style="font-size:11px">(입력)</span></td>${P.map(x => `<td style="padding:3px"><input class="inp money pDep" data-ym="${x.ym}" value="${cfmt((o.dep || {})[x.ym])}" style="width:100px;text-align:right;padding:5px 6px"></td>`).join('')}<td class="num" id="gDep"></td></tr>
       <tr><td class="l">① 신규 RM Cost 지급 <span class="muted" style="font-size:11px">(비우면 자동)</span></td>${P.map((x, k) => `<td style="padding:3px"><input class="inp money pRm" data-ym="${x.ym}" value="${(o.rmOv || {})[x.ym] !== undefined ? cfmt(o.rmOv[x.ym]) : ''}" style="width:100px;text-align:right;padding:5px 6px"><div class="muted" id="gRmS${k}" style="font-size:10.5px;text-align:right"></div></td>`).join('')}<td class="num" id="gRm"></td></tr>
       <tr><td class="l">② 기존 잔액 상환액 <span class="muted" style="font-size:11px">(자동)</span></td>${P.map((x, k) => `<td class="num" id="gRp${k}" style="font-weight:600;color:#1f3864"></td>`).join('')}<td class="num" id="gRp" style="font-weight:700"></td></tr>
@@ -459,6 +466,7 @@ function drawPlan() {
     g.querySelectorAll('.pDep').forEach(el => el.addEventListener('input', () => { o.dep[el.dataset.ym] = num(el.value); savePlanO(o); drawPlan(); }));
     g.querySelectorAll('.pRm').forEach(el => el.addEventListener('input', () => { const v = el.value.trim(); if (v === '') delete o.rmOv[el.dataset.ym]; else o.rmOv[el.dataset.ym] = num(v); savePlanO(o); drawPlan(); }));
   } else g.querySelectorAll('.pDep').forEach(el => { if (document.activeElement !== el) el.value = cfmt((o.dep || {})[el.dataset.ym]); });
+  const ttl = $('#app').querySelector('h2 .muted'); if (ttl) ttl.textContent = `(${o.start} ~ ${o.end}, ${P.length}개월)`;
   const SRC = { ov: '직접 입력', rm: 'RM Request', after: '이후 월 금액', flat: '고정 금액' };
   P.forEach((x, k) => { const el = g.querySelector(`.pRm[data-ym="${x.ym}"]`); if (el) el.placeholder = fmt0(x.auto).replace('-', '0'); $('#gRmS' + k).innerHTML = x.src === 'ov' ? `<span style="color:#b06000">${SRC.ov}</span>` : SRC[x.src]; });
   P.forEach((x, k) => { $('#gRp' + k).innerHTML = neg(x.repay) + (x.over > 0.5 ? `<div class="muted" style="font-size:11px">초과 ${fmt0(x.over)}</div>` : ''); $('#gKn' + k).innerHTML = fmt0(x.known); $('#gBal' + k).innerHTML = fmt0(x.close); });
@@ -468,13 +476,13 @@ function drawPlan() {
   const last = P[P.length - 1]; const endPlan = last ? last.ym : '';
   const head = r.doneAt
     ? `<div style="font-size:15px">이 계획대로면 매입 채권 잔액이 <b style="font-size:22px;color:#1f3864">${r.doneAt}</b>에 끝납니다 <span class="muted">(시작 잔액 $${fmt0(r.start)})</span></div>`
-    : `<div style="font-size:15px">${endPlan} 말 남는 잔액 <b style="font-size:20px">$${fmt0(last ? last.close : r.start)}</b> <span class="muted">(시작 $${fmt0(r.start)} → 1년간 상환 $${fmt0(S_('repay'))})</span></div>
-       <div class="${num(o.after) ? 'red' : 'muted'}" style="margin-top:4px">${num(o.after) ? '12개월 이후 매달 $' + fmt0(num(o.after)) + ' 입금으로는 10년 안에 끝나지 않습니다 — 신규 RM Cost보다 커야 잔액이 줄어듭니다.' : '12개월 이후 매달 입금액을 넣으면 완료 시점까지 계산합니다.'}</div>`;
+    : `<div style="font-size:15px">${endPlan} 말 남는 잔액 <b style="font-size:20px">$${fmt0(last ? last.close : r.start)}</b> <span class="muted">(시작 $${fmt0(r.start)} → 기간 중 상환 $${fmt0(S_('repay'))})</span></div>
+       <div class="${num(o.after) ? 'red' : 'muted'}" style="margin-top:4px">${num(o.after) ? '계획 기간 이후 매달 $' + fmt0(num(o.after)) + ' 입금으로는 10년 안에 끝나지 않습니다 — 신규 RM Cost보다 커야 잔액이 줄어듭니다.' : '계획 기간 이후 매달 입금액을 넣으면 완료 시점까지 계산합니다.'}</div>`;
   const A = r.after;
   $('#planOut').innerHTML = `<div class="card">${head}
-    <div style="display:flex;gap:28px;flex-wrap:wrap;margin-top:10px" class="muted"><span>1년 입금 합계 <b style="color:#1b1f24">$${fmt0(S_('dep'))}</b></span><span>① 신규 RM Cost <b style="color:#1b1f24">$${fmt0(S_('rm'))}</b></span><span>② 기존 잔액 상환 <b style="color:#1f3864">$${fmt0(S_('repay'))}</b></span><span>월평균 상환 <b style="color:#1b1f24">$${fmt0(S_('repay') / 12)}</b></span></div>
+    <div style="display:flex;gap:28px;flex-wrap:wrap;margin-top:10px" class="muted"><span>기간 입금 합계 <b style="color:#1b1f24">$${fmt0(S_('dep'))}</b></span><span>① 신규 RM Cost <b style="color:#1b1f24">$${fmt0(S_('rm'))}</b></span><span>② 기존 잔액 상환 <b style="color:#1f3864">$${fmt0(S_('repay'))}</b></span><span>월평균 상환 <b style="color:#1b1f24">$${fmt0(S_('repay') / 12)}</b></span></div>
     <div class="chartbox" style="margin-top:14px"><canvas id="chP"></canvas></div></div>
-    ${A.length ? `<div class="card"><h2>12개월 이후 (매달 입금 $${fmt0(num(o.after))} 가정)</h2><div class="scroll"><table class="t"><thead><tr><th>월</th><th>입금액</th><th>① 신규 RM Cost</th><th>② 상환액</th><th>잔액 (월말)</th></tr></thead><tbody>
+    ${A.length ? `<div class="card"><h2>계획 기간 이후 (매달 입금 $${fmt0(num(o.after))} 가정)</h2><div class="scroll"><table class="t"><thead><tr><th>월</th><th>입금액</th><th>① 신규 RM Cost</th><th>② 상환액</th><th>잔액 (월말)</th></tr></thead><tbody>
       ${A.map(x => `<tr><td>${x.ym}</td><td class="num">${fmt0(x.dep)}</td><td class="num">${fmt0(x.rm)}</td><td class="num">${neg(x.repay)}</td><td class="num"><b>${fmt0(x.close)}</b></td></tr>`).join('')}</tbody></table></div></div>` : ''}
     <div class="card no-print" style="text-align:right"><button class="btn" id="pXls">⤓ 상환 계획 엑셀</button></div>`;
   const all = P.concat(A);
