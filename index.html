@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>JNFAM 업체별 월별 지급 요약</title>
+<title>JNFAM 매입 채권</title>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
 <script>
 /* ===== 설정 — AP Manager와 같은 Firebase 프로젝트를 "읽기 전용"으로 사용 ===== */
@@ -69,7 +69,7 @@ table.t tr.tot td{background:var(--sum);font-weight:700;border-top:2px solid #33
 </head>
 <body>
 <header>
-  <h1 id="title">월별 지급 요약</h1>
+  <h1 id="title">매입 채권</h1>
   <span class="sp"></span>
   <span class="who" id="who"></span>
   <button class="btn" id="btnOut" style="display:none">로그아웃</button>
@@ -95,7 +95,7 @@ let chart = null;
 function gate(html) { let g = $('#gate'); if (!html) { if (g) g.remove(); return; } if (!g) { g = document.createElement('div'); g.id = 'gate'; document.body.appendChild(g); } g.innerHTML = `<div class="gate-card">${html}</div>`; }
 const MS = '<svg width="14" height="14" viewBox="0 0 21 21" style="vertical-align:-2px"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>';
 function loginScreen(msg) {
-  gate(`<h2 style="margin-top:0">월별 지급 요약</h2><p class="muted">AP Manager 데이터를 읽어 업체별 월 지급액을 보여줍니다 (읽기 전용).</p>${msg ? `<div class="err">${msg}</div>` : ''}<button class="btn pri" id="gIn" style="padding:10px 18px">${MS} Microsoft 365로 로그인</button>`);
+  gate(`<h2 style="margin-top:0">매입 채권</h2><p class="muted">AP Manager 데이터를 읽어 업체별 매입 채권 지급·잔액을 보여줍니다 (읽기 전용).</p>${msg ? `<div class="err">${msg}</div>` : ''}<button class="btn pri" id="gIn" style="padding:10px 18px">${MS} Microsoft 365로 로그인</button>`);
   $('#gIn').onclick = async () => {
     const p = new firebase.auth.OAuthProvider('microsoft.com');
     p.setCustomParameters({ tenant: CFG.msTenant, prompt: 'select_account' });
@@ -164,7 +164,7 @@ function vendorOpts() {
 function render() {
   if (chart) { chart.destroy(); chart = null; }
   const yrs = years();
-  const tabs = `<div class="tabs no-print"><button data-tab="vendor" class="${UI.tab === 'vendor' ? 'on' : ''}">업체별 월별 요약</button><button data-tab="matrix" class="${UI.tab === 'matrix' ? 'on' : ''}">전체 업체 × 월</button><button data-tab="plan" class="${UI.tab === 'plan' ? 'on' : ''}">잔액 · 상환 계획</button></div>`;
+  const tabs = `<div class="tabs no-print"><button data-tab="vendor" class="${UI.tab === 'vendor' ? 'on' : ''}">매입 채권</button><button data-tab="matrix" class="${UI.tab === 'matrix' ? 'on' : ''}">전체 업체 × 월</button><button data-tab="plan" class="${UI.tab === 'plan' ? 'on' : ''}">잔액 · 상환 계획</button></div>`;
   const bar = `<div class="bar">
     ${UI.tab !== 'matrix' ? `<label class="chk">업체 <select class="inp" id="fV"><option value="">전체 업체 (합계)</option>${vendorOpts()}</select></label>` : ''}
     ${UI.tab === 'plan' ? '' : `<label class="chk">연도 <select class="inp" id="fY">${(yrs.length ? yrs : [UI.year]).map(y => `<option ${y === UI.year ? 'selected' : ''}>${y}</option>`).join('')}</select></label>`}
@@ -185,14 +185,14 @@ function render() {
 function vendorLabel() { return UI.vendor ? vName(UI.vendor) : ('전체 업체' + (UI.inclIC ? '' : ' (관계사 제외)')); }
 function vendorView() {
   const rows = allMonths(UI.year, monthRows(paysIn(UI.year, UI.vendor)));
-  $('#title').textContent = `월별 지급 요약 — ${vendorLabel()} (지급일 기준)`;
+  $('#title').textContent = `매입 채권 — ${vendorLabel()} (지급일 기준)`;
   if (!rows.length) return `<div class="card"><p class="muted">${UI.year}년 ${esc(vendorLabel())} 지급 내역이 없습니다.</p></div>`;
   const T = k => r2(rows.reduce((s, r) => s + r[k], 0));
   const body = rows.map(r => { const mis = Math.abs(r.alloc - r.net) > 1; return `<tr class="click" data-ym="${r.ym}"><td>${r.ym}</td><td>${r.n || '-'}</td><td class="num">${fmt0(r.net)}</td><td class="num">${fmt0(r.fee)}</td><td class="num ${mis ? 'red' : ''}" ${mis ? `title="지급액과 ${fmt2(r2(r.alloc - r.net))} 차이 — 미배분 또는 과다 배분"` : ''}>${fmt0(r.alloc)}</td><td class="num">${fmt0(r.total)}</td></tr>`; }).join('');
   const bal = balanceOf(UI.vendor, today());
-  return `<div class="card" style="display:flex;gap:28px;align-items:center;flex-wrap:wrap"><div><div class="muted">현재 미지급 잔액 (${today()} 기준)</div><div style="font-size:24px;font-weight:700">$${fmt2(bal.balance)}</div></div><div class="muted">누적 청구 $${fmt0(bal.invoiced)} − 누적 지급 $${fmt0(bal.paid)}</div><span class="sp"></span><button class="btn pri no-print" data-tab-go="plan">상환 계획 보기 →</button></div>
-  <div class="card"><h2>월별 지급액 (지급일 기준), USD</h2><div class="chartbox"><canvas id="ch"></canvas></div></div>
-  <div class="card"><h2>월별 지급 요약 — ${esc(vendorLabel())} (지급일 기준)</h2><p class="muted" style="margin:2px 0 12px">연도 <b style="color:#0000cc">${UI.year}</b> · 행을 누르면 해당 월 지급 건별 내역</p>
+  return `<div class="card" style="display:flex;gap:28px;align-items:center;flex-wrap:wrap"><div><div class="muted">현재 매입 채권 잔액 (${today()} 기준)</div><div style="font-size:24px;font-weight:700">$${fmt2(bal.balance)}</div></div><div class="muted">누적 청구 $${fmt0(bal.invoiced)} − 누적 지급 $${fmt0(bal.paid)}</div><span class="sp"></span><button class="btn pri no-print" data-tab-go="plan">상환 계획 보기 →</button></div>
+  <div class="card"><h2>매입 채권 지급 (지급일 기준), USD</h2><div class="chartbox"><canvas id="ch"></canvas></div></div>
+  <div class="card"><h2>매입 채권 지급 현황 — ${esc(vendorLabel())} (지급일 기준)</h2><p class="muted" style="margin:2px 0 12px">연도 <b style="color:#0000cc">${UI.year}</b> · 행을 누르면 해당 월 지급 건별 내역</p>
   <div class="scroll"><table class="t"><thead><tr><th>월</th><th>지급 건수</th><th>지급액</th><th>수수료/추가금</th><th>배분액</th><th>총 지급액</th></tr></thead><tbody>${body}
   <tr class="tot"><td>합계</td><td>${T('n')}</td><td class="num">${fmt2(T('net'))}</td><td class="num">${fmt2(T('fee'))}</td><td class="num">${fmt2(T('alloc'))}</td><td class="num">${fmt2(T('total'))}</td></tr></tbody></table></div>
   <div class="note">지급액 = 지급 금액 − 수수료/추가금 · 총 지급액 = 실제 출금액(지급액 + 수수료) · 배분액 = 인보이스에 배분된 금액<br>배분액이 <span class="red">빨간색</span>이면 지급액과 $1 넘게 차이 나는 달입니다 (미배분 지급·선급 등). AP Manager의 지급 데이터를 그대로 읽으며 이 프로그램은 데이터를 수정하지 않습니다.</div></div>`;
@@ -259,6 +259,31 @@ function avgMonthly(vendorId, months, kind) {   // 최근 n개월(이번 달 제
   const sum = src.filter(([v, dt]) => vOK(v, vendorId) && dt && dt.slice(0, 7) >= start && dt.slice(0, 7) < end).reduce((s, x) => s + x[2], 0);
   return r2(sum / months);
 }
+/* ---------- RM Request 연동 ----------
+   RM Request 앱 데이터 파일(JNFAM_RM_Request_Data.json)을 불러와
+   월별 RM Cost = Σ CNT × tonPerCnt × 단가(적용월 기준) 를 계산 (RM Request 앱과 같은 식) */
+const RMKEY = 'paysum.rmreq';
+let RM = (() => { try { return JSON.parse(localStorage.getItem(RMKEY) || 'null'); } catch { return null; } })();
+function rmPrice(d, chem, k) { const p = (d.prices || []).filter(p => p.chem === chem && p.from <= k).sort((a, b) => a.from < b.from ? 1 : -1)[0]; return p ? +p.price : 0; }
+function rmMonthly(d) {
+  if (!d || !d.months) return [];
+  const tpc = +(d.settings || {}).tonPerCnt || 20; const chems = (d.chemicals || []).map(c => c.code);
+  return Object.keys(d.months).sort().map(k => {
+    const q = d.months[k].qty || {}; let cnt = 0, cost = 0; const by = {};
+    chems.forEach(c => { const n = +q[c] || 0; cnt += n; by[c] = n * tpc * rmPrice(d, c, k); cost += by[c]; });
+    return { ym: k, cnt, cost: r2(cost), by, status: d.months[k].status || '' };
+  });
+}
+function rmLoad(file) {
+  return file.text().then(t => {
+    const d = JSON.parse(t);
+    if (!d.months || !d.prices) throw new Error('RM Request 데이터 파일이 아닙니다 (months/prices 없음)');
+    const keep = { months: d.months, prices: d.prices, chemicals: d.chemicals, settings: { tonPerCnt: (d.settings || {}).tonPerCnt }, file: file.name, savedAt: (d.meta || {}).savedAt || null, loadedAt: new Date().toISOString() };
+    RM = keep; try { localStorage.setItem(RMKEY, JSON.stringify(keep)); } catch { }
+  });
+}
+function rmYearAvg(year) { const rows = rmMonthly(RM).filter(r => r.ym.startsWith(String(year))); return rows.length ? { avg: r2(rows.reduce((s, r) => s + r.cost, 0) / rows.length), n: rows.length, from: rows[0].ym, to: rows[rows.length - 1].ym } : null; }
+
 const PKEY = 'paysum.plan.';
 const loadPlan = v => { try { return JSON.parse(localStorage.getItem(PKEY + (v || 'all')) || 'null'); } catch { return null; } };
 const savePlan = (v, o) => { try { localStorage.setItem(PKEY + (v || 'all'), JSON.stringify(o)); } catch { } };
@@ -271,10 +296,13 @@ function simulate(o) {
   const extra = new Map((o.extras || []).filter(x => x.ym && +x.amt).map(x => [x.ym, +x.amt]));
   // 시작월 이전 달에 걸린 예정 인보이스는 시작 잔액에 포함
   for (const [k, v] of fut) if (k < o.start) bal = r2(bal + v);
+  const lag = +o.rmLag || 0;
+  const rmMap = new Map(o.useRM && RM ? rmMonthly(RM).map(r => [addM(r.ym, lag), r.cost]) : []);
   const rows = []; let ym = o.start;
   for (let k = 0; k < 120; k++) {
     if (bal <= 0.005) break;
-    const add = r2((+o.newInv || 0) + (fut.get(ym) || 0));
+    const rmc = o.useRM && RM ? (rmMap.has(ym) ? rmMap.get(ym) : (+o.rmAfter || 0)) : (+o.newInv || 0);
+    const add = r2(rmc + (fut.get(ym) || 0));
     const want = r2((+o.pay || 0) + (extra.get(ym) || 0));
     const pay = r2(Math.min(want, bal + add));
     const close = r2(bal + add - pay);
@@ -283,25 +311,53 @@ function simulate(o) {
   }
   return { rows, done: bal <= 0.005, end: rows.length ? rows[rows.length - 1].ym : null };
 }
+function rmCard(ny) {
+  const rows = rmMonthly(RM); const cur = today().slice(0, 7);
+  const show = rows.filter(r => r.ym >= cur);
+  const chems = RM ? (RM.chemicals || []).map(c => c.code) : [];
+  return `<div class="card"><div class="bar" style="margin:0"><h2 style="margin:0">RM Request 연동 — 월별 RM Cost</h2><span class="sp"></span>
+    <span class="muted" style="font-size:12px">${RM ? `${esc(RM.file)} · 불러온 시각 ${RM.loadedAt.slice(0, 16).replace('T', ' ')}${RM.savedAt ? ' · 파일 저장 ' + RM.savedAt.slice(0, 10) : ''}` : '아직 불러오지 않음'}</span>
+    <label class="btn no-print" style="margin-left:8px">📂 RM Request 파일 ${RM ? '다시 ' : ''}불러오기<input type="file" id="rmFile" accept=".json,application/json" hidden></label></div>
+    ${RM ? (show.length ? `<div class="scroll" style="margin-top:10px"><table class="t"><thead><tr><th>구분</th>${show.map(r => `<th>${r.ym}</th>`).join('')}<th>합계</th></tr></thead><tbody>
+      ${chems.map(c => `<tr><td class="l">${esc(c)}</td>${show.map(r => `<td class="num">${fmt0(r.by[c] || 0)}</td>`).join('')}<td class="num">${fmt0(show.reduce((s, r) => s + (r.by[c] || 0), 0))}</td></tr>`).join('')}
+      <tr><td class="l">상태</td>${show.map(r => `<td style="font-size:11px;color:${r.status === 'Confirmed' ? '#137333' : '#b06000'}">${esc(r.status)}</td>`).join('')}<td></td></tr>
+      <tr class="tot"><td>RM Cost 합계</td>${show.map(r => `<td class="num">${fmt0(r.cost)}</td>`).join('')}<td class="num">${fmt0(show.reduce((s, r) => s + r.cost, 0))}</td></tr></tbody></table></div>` : '<p class="muted">이번 달 이후 RM Request 데이터가 없습니다.</p>')
+      : '<p class="muted" style="margin:8px 0 0">RM Request 앱에서 저장한 데이터 파일(JNFAM_RM_Request_Data.json)을 불러오면 월별 RM Cost를 상환 계획의 "새 청구"로 쓸 수 있습니다. RM Request는 PC 파일로 저장되는 앱이라 자동 동기화는 안 되고, 요청이 바뀌면 파일을 다시 불러와야 합니다.</p>'}
+  </div>`;
+}
 function planView() {
   const v = UI.vendor; const name = vendorLabel();
-  $('#title').textContent = `미지급 잔액 · 상환 계획 — ${name}`;
+  $('#title').textContent = `매입 채권 잔액 · 상환 계획 — ${name}`;
   const b = balanceOf(v, today());
-  const o = Object.assign({ pay: '', newInv: 0, start: nextMonth(), extras: [] }, loadPlan(v) || {}, { vendor: v });
+  const o = Object.assign({ pay: '', newInv: 0, start: nextMonth(), extras: [], useRM: false, rmLag: 0, rmAfter: '' }, loadPlan(v) || {}, { vendor: v });
+  const ny = new Date().getFullYear() + 1, ya = rmYearAvg(ny);
+  if (o.rmAfter === '' && ya) o.rmAfter = Math.round(ya.avg);
   UI.plan = o;
   const avgInv = avgMonthly(v, 6, 'inv'), avgPay = avgMonthly(v, 6, 'pay');
   return `<div class="card" style="display:flex;gap:32px;flex-wrap:wrap;align-items:flex-end">
-    <div><div class="muted">현재 미지급 잔액 (${today()} 기준)</div><div style="font-size:26px;font-weight:700">$${fmt2(b.balance)}</div><div class="muted" style="font-size:12px">누적 청구 $${fmt0(b.invoiced)} − 누적 지급 $${fmt0(b.paid)}</div></div>
+    <div><div class="muted">현재 매입 채권 잔액 (${today()} 기준)</div><div style="font-size:26px;font-weight:700">$${fmt2(b.balance)}</div><div class="muted" style="font-size:12px">누적 청구 $${fmt0(b.invoiced)} − 누적 지급 $${fmt0(b.paid)}</div></div>
     <div><div class="muted">최근 6개월 월평균 청구</div><div style="font-size:18px;font-weight:600">$${fmt0(avgInv)}</div></div>
-    <div><div class="muted">최근 6개월 월평균 지급</div><div style="font-size:18px;font-weight:600">$${fmt0(avgPay)}</div></div></div>
+    <div><div class="muted">최근 6개월 월평균 지급</div><div style="font-size:18px;font-weight:600">$${fmt0(avgPay)}</div></div>
+    <div><div class="muted">${ny}년 월평균 RM Cost (RM Request)</div><div style="font-size:18px;font-weight:600">${ya ? '$' + fmt0(ya.avg) : '<span class="muted" style="font-size:13px">RM Request 파일 필요</span>'}</div>${ya ? `<div class="muted" style="font-size:12px">${ya.from} ~ ${ya.to} · ${ya.n}개월 평균</div>` : ''}</div></div>
+  ${rmCard(ny)}
   <div class="card no-print"><h2>상환 계획 입력</h2>
     <div class="bar" style="margin:12px 0 4px">
       <label class="chk">매달 추가 지급액 (USD) <input class="inp" id="pPay" type="number" step="1000" value="${o.pay}" style="width:150px"></label>
       <label class="chk">시작 월 <input class="inp" id="pStart" type="month" value="${o.start}"></label>
-      <label class="chk">매달 새로 들어올 청구 예상액 <input class="inp" id="pNew" type="number" step="1000" value="${o.newInv}" style="width:150px"></label>
-      <button class="btn" id="pUseAvg" title="최근 6개월 월평균 청구액을 넣습니다">최근 평균 청구 넣기</button>
     </div>
-    <div class="note">새 청구가 계속 들어오면 잔액이 그만큼 다시 늘어나므로, 청구가 없다고 보면 0으로 두세요. 이미 등록된 미래 날짜 인보이스는 해당 월에 자동 반영됩니다.</div>
+    <div class="bar" style="margin:8px 0 4px">
+      <label class="chk"><input type="radio" name="pSrc" value="flat" ${o.useRM ? '' : 'checked'}> 새 청구 = 매달 고정 금액</label>
+      <input class="inp" id="pNew" type="number" step="1000" value="${o.newInv}" style="width:150px" ${o.useRM ? 'disabled' : ''}>
+      <button class="btn" id="pUseAvg" title="최근 6개월 월평균 청구액">최근 평균 청구</button>
+      ${ya ? `<button class="btn" id="pUseNY" title="${ny}년 RM Request 월평균 RM Cost">${ny}년 평균 RM Cost</button>` : ''}
+    </div>
+    <div class="bar" style="margin:4px 0">
+      <label class="chk"><input type="radio" name="pSrc" value="rm" ${o.useRM ? 'checked' : ''} ${RM ? '' : 'disabled'}> 새 청구 = RM Request 월별 RM Cost</label>
+      <label class="chk">청구 시차 <input class="inp" id="pLag" type="number" min="0" max="6" value="${o.rmLag}" style="width:60px" ${o.useRM ? '' : 'disabled'}> 개월</label>
+      <label class="chk">RM Request 기간 이후 월 <input class="inp" id="pAfter" type="number" step="1000" value="${o.rmAfter}" style="width:140px" ${o.useRM ? '' : 'disabled'}></label>
+      ${RM ? '' : '<span class="muted" style="font-size:12px">위에서 RM Request 파일을 먼저 불러오세요</span>'}
+    </div>
+    <div class="note">새 청구가 계속 들어오면 잔액이 그만큼 다시 늘어납니다. 청구가 없다고 보면 고정 금액 0으로 두세요. 이미 AP에 등록된 미래 날짜 인보이스는 해당 월에 자동 반영됩니다.<br>RM Request 연동 시: 요청 월의 RM Cost가 "청구 시차"만큼 뒤 달에 청구된다고 봅니다 (선적 후 인보이스 발행까지 기간). RM Request 기간 이후 달은 입력한 금액(기본값: 내년 월평균)으로 계속 청구된다고 가정합니다.</div>
     <div style="margin-top:12px"><b style="font-size:13px">특정 월 일시 지급 (선택)</b> <button class="btn" id="pAddX" style="padding:3px 9px">＋ 추가</button>
     <div id="pX">${(o.extras || []).map((x, k) => `<div class="bar" style="margin:6px 0"><input class="inp pxm" data-k="${k}" type="month" value="${x.ym || ''}"><input class="inp pxa" data-k="${k}" type="number" step="1000" value="${x.amt || ''}" placeholder="금액" style="width:140px"><button class="btn pxd" data-k="${k}">삭제</button></div>`).join('')}</div></div>
   </div>
@@ -310,13 +366,20 @@ function planView() {
 function bindPlan() {
   const o = UI.plan;
   const upd = () => { o.pay = $('#pPay').value; o.start = $('#pStart').value || nextMonth(); o.newInv = $('#pNew').value || 0;
+    o.useRM = !!(document.querySelector('input[name=pSrc]:checked') || {}).value && document.querySelector('input[name=pSrc]:checked').value === 'rm';
+    o.rmLag = $('#pLag').value || 0; o.rmAfter = $('#pAfter').value;
+    $('#pNew').disabled = o.useRM; $('#pLag').disabled = !o.useRM; $('#pAfter').disabled = !o.useRM;
     o.extras = [...document.querySelectorAll('.pxm')].map(el => ({ ym: el.value, amt: document.querySelector(`.pxa[data-k="${el.dataset.k}"]`).value }));
-    savePlan(o.vendor, { pay: o.pay, start: o.start, newInv: o.newInv, extras: o.extras }); drawPlan(); };
-  ['#pPay', '#pStart', '#pNew'].forEach(s => $(s).oninput = upd);
+    savePlan(o.vendor, { pay: o.pay, start: o.start, newInv: o.newInv, extras: o.extras, useRM: o.useRM, rmLag: o.rmLag, rmAfter: o.rmAfter }); drawPlan(); };
+  ['#pPay', '#pStart', '#pNew', '#pLag', '#pAfter'].forEach(s => $(s).oninput = upd);
+  document.querySelectorAll('input[name=pSrc]').forEach(r => r.onchange = upd);
+  const ny = new Date().getFullYear() + 1;
+  if ($('#pUseNY')) $('#pUseNY').onclick = () => { document.querySelector('input[name=pSrc][value=flat]').checked = true; $('#pNew').value = Math.round(rmYearAvg(ny).avg); upd(); };
+  const rf = $('#rmFile'); if (rf) rf.onchange = async e => { const f = e.target.files[0]; if (!f) return; try { await rmLoad(f); savePlan(o.vendor, { ...o, rmAfter: '' }); render(); } catch (err) { alert(err.message); } };
   document.querySelectorAll('.pxm,.pxa').forEach(el => el.oninput = upd);
   document.querySelectorAll('.pxd').forEach(el => el.onclick = () => { upd(); o.extras.splice(+el.dataset.k, 1); savePlan(o.vendor, o); render(); });
   $('#pAddX').onclick = () => { upd(); o.extras.push({ ym: o.start, amt: '' }); savePlan(o.vendor, o); render(); };
-  $('#pUseAvg').onclick = () => { $('#pNew').value = Math.round(avgMonthly(o.vendor, 6, 'inv')); upd(); };
+  $('#pUseAvg').onclick = () => { document.querySelector('input[name=pSrc][value=flat]').checked = true; $('#pNew').value = Math.round(avgMonthly(o.vendor, 6, 'inv')); upd(); };
   drawPlan();
 }
 function drawPlan() {
@@ -327,8 +390,8 @@ function drawPlan() {
   const r = simulate(o);
   const totPay = r2(r.rows.reduce((s, x) => s + x.pay, 0)), totAdd = r2(r.rows.reduce((s, x) => s + x.add, 0));
   const head = r.done
-    ? `<div style="font-size:15px">매달 <b>$${fmt0(+o.pay || 0)}</b>씩 ${o.start}부터 지급하면 <b style="font-size:22px;color:#1f3864">${r.end}</b>에 잔액이 끝납니다 <span class="muted">(${r.rows.length}개월, 총 지급 $${fmt0(totPay)}${totAdd ? `, 그동안 새 청구 $${fmt0(totAdd)} 포함` : ''})</span></div>`
-    : `<div class="red" style="font-size:15px">10년(120개월) 안에 끝나지 않습니다 — ${+o.newInv >= +o.pay ? '매달 지급액이 새 청구 예상액보다 커야 잔액이 줄어듭니다.' : `120개월 후에도 $${fmt0(r.rows[r.rows.length - 1].close)}가 남습니다.`}</div>`;
+    ? `<div style="font-size:15px">매달 <b>$${fmt0(+o.pay || 0)}</b>씩 ${o.start}부터 지급하면 <b style="font-size:22px;color:#1f3864">${r.end}</b>에 잔액이 끝납니다 <span class="muted">(${r.rows.length}개월, 총 지급 $${fmt0(totPay)}${totAdd ? `, 그동안 새 청구 $${fmt0(totAdd)}${o.useRM ? ' (RM Request 기준)' : ''} 포함` : ''})</span></div>`
+    : `<div class="red" style="font-size:15px">10년(120개월) 안에 끝나지 않습니다 — ${(o.useRM ? +o.rmAfter : +o.newInv) >= +o.pay ? '매달 지급액이 새 청구 예상액보다 커야 잔액이 줄어듭니다.' : `120개월 후에도 $${fmt0(r.rows[r.rows.length - 1].close)}가 남습니다.`}</div>`;
   out.innerHTML = `<div class="card">${head}<div class="chartbox" style="margin-top:14px"><canvas id="chP"></canvas></div></div>
   <div class="card"><div class="bar"><h2 style="margin:0">월별 상환 일정</h2><span class="sp"></span><button class="btn no-print" id="pXls">⤓ 엑셀</button></div><div class="scroll"><table class="t"><thead><tr><th>월</th><th>월초 잔액</th><th>새 청구</th><th>지급</th><th>월말 잔액</th></tr></thead><tbody>
   ${r.rows.map(x => `<tr><td>${x.ym}</td><td class="num">${fmt0(x.open)}</td><td class="num">${fmt0(x.add)}</td><td class="num">${fmt0(x.pay)}</td><td class="num"><b>${fmt0(x.close)}</b></td></tr>`).join('')}
@@ -351,7 +414,7 @@ function exportVendor() {
   const rows = allMonths(UI.year, monthRows(paysIn(UI.year, UI.vendor)));
   if (!rows.length) return alert('데이터가 없습니다.');
   const T = k => r2(rows.reduce((s, r) => s + r[k], 0));
-  const aoa = [[`월별 지급 요약 — ${vendorLabel()} (지급일 기준)`], [], ['연도', UI.year], [], ['월', '지급 건수', '지급액', '수수료/추가금', '배분액', '총 지급액'],
+  const aoa = [[`매입 채권 지급 현황 — ${vendorLabel()} (지급일 기준)`], [], ['연도', UI.year], [], ['월', '지급 건수', '지급액', '수수료/추가금', '배분액', '총 지급액'],
     ...rows.map(r => [r.ym, r.n, r.net, r.fee, r.alloc, r.total]), ['합계', T('n'), T('net'), T('fee'), T('alloc'), T('total')]];
   const ws = XLSX.utils.aoa_to_sheet(aoa);
   for (let r = 6; r <= aoa.length; r++) for (const c of 'CDEF') if (ws[c + r]) ws[c + r].z = nz;
@@ -362,8 +425,8 @@ function exportVendor() {
   const ws2 = XLSX.utils.aoa_to_sheet(det);
   for (let r = 2; r <= det.length; r++) for (const c of 'GHI') if (ws2[c + r]) ws2[c + r].z = nz;
   ws2['!cols'] = [{ wch: 12 }, { wch: 26 }, { wch: 8 }, { wch: 16 }, { wch: 28 }, { wch: 30 }, { wch: 14 }, { wch: 14 }, { wch: 14 }];
-  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '월별 요약'); XLSX.utils.book_append_sheet(wb, ws2, '지급 건별');
-  XLSX.writeFile(wb, `월별지급요약_${vendorLabel().replace(/[\\/:*?"<>|()]/g, '').replace(/\s+/g, '_')}_${UI.year}.xlsx`);
+  const wb = XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb, ws, '매입 채권'); XLSX.utils.book_append_sheet(wb, ws2, '지급 건별');
+  XLSX.writeFile(wb, `매입채권_${vendorLabel().replace(/[\\/:*?"<>|()]/g, '').replace(/\s+/g, '_')}_${UI.year}.xlsx`);
 }
 function exportMatrix() {
   const { ms, rows } = matrixData(); if (!rows.length) return alert('데이터가 없습니다.');
